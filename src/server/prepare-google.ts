@@ -6,7 +6,7 @@ import { coreToGoogle, googleToCore, normalizeGoogleUserPartOrder, type BiliMess
 import type { ProxyOptions } from "../config.js";
 import { MSG_IDS_BODY_FIELD, MSG_SEQS_BODY_FIELD, applyMsgIdPin, applyWireMsgIdPin, validateMsgIds, validateWireMsgIds, wirePinGroups } from "../msgid-pin.js";
 import { featureEnabled } from "../rollout.js";
-import { pluginAgentHeader } from "../plugin.js";
+import { pluginAgentHeader, reconcilePluginFoldCallIds } from "../plugin.js";
 import { currentCalibrationFactor } from "../util.js";
 import { diagNudge, diagTagSummary, deriveTitle, effectiveTokenCount, imageBillingFor, imageReserveFor, imageTokenCapFor, isAutoInjectedNotification, reapOrphansLogged, resolveKnownOutputCeiling, runNudgeDecision, stripKernelSummaries, usageGradeInputBaseline, type Prepared } from "../server.js";
 import { isSubagentPrompt } from "../session-title.js";
@@ -247,6 +247,11 @@ export async function prepareGoogle(
                 }
             }
         }
+        // #3587: keep plugin compress carrier identity — plugin lanes re-send
+        // their own compress call pairs; reconcile their ids before the
+        // re-anchor. #8082: this lane was missing the call, so legacy plugin_
+        // blocks kept sending a duplicate summary to session end here.
+        if (pluginMode && !isTitleGen) reconcilePluginFoldCallIds(session, msgs);
         // [#1921] re-anchor fold coverage onto churned-but-same messages
         // before the #1195 snapshot, so covered ids surviving a client
         // re-serialization stay covered (src/fold-reconcile.ts).

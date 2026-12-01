@@ -9,7 +9,7 @@ import { effectivePromptCacheRouting } from "../config.js";
 import { currentCalibrationFactor, hardenOpenaiAssistantContent, systemToUser } from "../util.js";
 import { conversationHeaderSource, resolveRelayAffinityPck } from "../session-id.js";
 import { MSG_IDS_BODY_FIELD, MSG_SEQS_BODY_FIELD, MSGID_MODE_HEADER, applyMsgSeqStamps, incomingSeqsOf, validateMsgSeqs } from "../msgid-pin.js";
-import { pluginAgentHeader } from "../plugin.js";
+import { pluginAgentHeader, reconcilePluginFoldCallIds } from "../plugin.js";
 import { applyReasoningDrop, diagNudge, diagTagSummary, deriveTitle, effectiveTokenCount, imageBillingFor, imageReserveFor, imageTokenCapFor, isAutoInjectedNotification, planReasoningDrop, reapOrphansLogged, resolveKnownOutputCeiling, runNudgeDecision, stripKernelSummaries, warnDroppedOpenaiParts, warnReasoningPairs, type Prepared } from "../server.js";
 import { isSubagentPrompt } from "../session-title.js";
 import { recordNudgeObservation } from "../context-analysis.js";
@@ -500,6 +500,12 @@ export async function prepareOpenai(
                 }
             }
         }
+        // #3587: keep plugin compress carrier identity — plugin lanes re-send
+        // their own compress call pairs; reconcile their ids before the
+        // re-anchor. #8082: this chat-completions lane (opencode/dsh) was the
+        // only one missing the call, so legacy plugin_ blocks kept sending a
+        // duplicate summary to session end here.
+        if (pluginMode && !isTitleGen) reconcilePluginFoldCallIds(session, msgs);
         // [#1921] re-anchor fold coverage onto churned-but-same messages
         // before the #1195 snapshot, so covered ids surviving a client
         // re-serialization stay covered (src/fold-reconcile.ts). The verdict

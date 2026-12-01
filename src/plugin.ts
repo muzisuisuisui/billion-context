@@ -1,5 +1,6 @@
 import { ACP_RETIRE_TOOL_NAME, ACP_RESTORE_TOOL_NAME, ACP_REWRITE_TOOL_NAME, BLOCKED_REF, BLOCK_OP_TOOL_NAMES, COMPRESS_TOOL_NAME, type CompressionCore, type Config, type CoreMessage, type NudgeDecision, type RetrievalExport, type ToolPrompts, applyAcpToolOverrides, applyRetrieve, countMessageTokens, parseStoredPlaceholder, prune } from "acp-kernel";
 import { egressPlaneGateOn, imageRescaleEnabled, publicSnapshotCapBytes } from "./knobs.js";
+import { isMcpBiliCompress } from "./config.js";
 import { buildStatusPanel } from "acp-kernel/panel";
 import { fileURLToPath } from "node:url";
 import type { ServerResponse } from "node:http";
@@ -206,7 +207,10 @@ export function reconcilePluginFoldCallIds(session: Session, messages: CoreMessa
     const calls = new Map<string, Set<string>>();
     const results = new Map(messages.filter((m) => m.contentType === "tool-result" && m.toolCallId).map((m) => [m.toolCallId!, m.text ?? ""]));
     for (const message of messages) {
-        if (message.contentType !== "tool-call" || message.toolName !== "compress" || !message.toolCallId) continue;
+        // #8082: MCP hosts (Claude Code, Codex, ZCode, Kimi) expose the tool as
+        // `mcp__bili__compress`, not `compress` — accept both so their legacy
+        // plugin_ blocks get reconciled too.
+        if (message.contentType !== "tool-call" || !isMcpBiliCompress(message.toolName ?? "") || !message.toolCallId) continue;
         try {
             const args = JSON.parse(message.text ?? "") as { content?: unknown; startId?: unknown; endId?: unknown };
             const ranges: Array<{ startId: string; endId: string }> = [];
